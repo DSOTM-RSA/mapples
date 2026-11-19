@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>True-Size Country Comparator</title>
+<meta name="description" content="Drag countries over each other at true scale and compare area, population today and in 2100, and GDP.">
+<meta property="og:title" content="True-Size Country Comparator">
+<meta property="og:description" content="Drag countries over each other at true scale and compare area, population today and in 2100, and GDP.">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<style>
+:root{
+  --bg:#f6f7f9;--panel:#fff;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--soft:#f1f5f9;
+  --grid:#e5e9f0;--land:#e2e8f0;--landStroke:#fff;--accent:#0f172a;--hover:#cbd5e1;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0b1020;--panel:#121a2e;--ink:#e5e7eb;--muted:#94a3b8;--line:#22304d;--soft:#18223a;
+  --grid:#16203a;--land:#25324f;--landStroke:#0b1020;--accent:#e5e7eb;--hover:#3b4b70;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;font-size:14px}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh}
+button,input,select{font:inherit;color:inherit}
+
+/* ---------- header: one compact row ---------- */
+header{flex:none;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;gap:12px;align-items:center;min-height:52px}
+header h1{font-size:16px;margin:0;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:9px;white-space:nowrap}
+header .sep{width:1px;height:20px;background:var(--line);flex:none}
+header p{margin:0;color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+/* ---------- layout ---------- */
+/* default (laptop / tablet landscape): map | one scrolling side column */
+main{flex:1;min-height:0;display:grid;gap:12px;padding:12px;grid-template-columns:minmax(0,1fr) 380px;grid-template-areas:"map side"}
+#stage{grid-area:map}
+#side{grid-area:side;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px}
+.col{display:contents}
+/* wide: inputs | map | outputs */
+@media (min-width:1360px){
+  main{grid-template-columns:320px minmax(0,1fr) 360px;grid-template-areas:"left map right"}
+  #side{display:contents}
+  .col{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  #colL{grid-area:left} #colR{grid-area:right}
+}
+/* very short desktop windows: let the page scroll instead of crushing the map */
+@media (min-width:861px) and (max-height:540px){ body{height:auto} main{height:560px;flex:none} }
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+
+/* ---------- map stage ---------- */
+#stage{position:relative;min-height:0;overflow:hidden;
+  background-color:var(--bg);background-image:linear-gradient(to right,var(--grid) 1px,transparent 1px),linear-gradient(to bottom,var(--grid) 1px,transparent 1px);background-size:40px 40px}
+#stage svg{width:100%;height:100%;display:block;touch-action:none}
+.overlay{cursor:grab}.overlay:active{cursor:grabbing}
+.overlay path{transition:fill-opacity .15s}
+.olabel{font-weight:700;font-size:12px;paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round;pointer-events:none;text-anchor:middle;fill:var(--ink)}
+.osub{font-weight:500;font-size:10.5px;fill:var(--muted)}
+.hud{position:absolute;z-index:5;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:10px;font-size:12px}
+#viewtabs{left:10px;top:10px}
+.tabs{display:flex;padding:3px;gap:2px}
+.tabs button{border:0;background:none;padding:6px 12px;border-radius:7px;cursor:pointer;font-weight:600;font-size:13px;color:var(--muted)}
+.tabs button.on{background:var(--ink);color:var(--panel)}
+#zoomhud{right:10px;top:10px;display:flex;flex-direction:column;overflow:hidden}
+#zoomhud button{border:0;background:none;width:38px;height:36px;cursor:pointer;font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:center}
+#zoomhud button+button{border-top:1px solid var(--line)}
+#zoomhud button.on{background:var(--soft)}
+#disp{right:58px;top:10px;width:250px;padding:12px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+#disp.open{display:block}
+#disp h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;font-weight:700}
+#scalehud{right:10px;bottom:10px;padding:6px 10px;display:flex;gap:8px;align-items:center;color:var(--muted);font-weight:600}
+#scalebar{height:7px;border:2px solid var(--muted);border-top:0}
+#hint{left:10px;bottom:10px;padding:6px 10px;color:var(--muted);max-width:calc(100% - 150px)}
+#empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;color:var(--muted);padding:24px;pointer-events:none;z-index:4;line-height:1.5}
+#tip{position:absolute;pointer-events:none;z-index:8;padding:8px 10px;display:none;min-width:150px;line-height:1.45}
+#tip b{display:block;font-size:13px;margin-bottom:2px}
+#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);z-index:9;background:var(--bg)}
+.country{fill:var(--land);stroke:var(--landStroke);stroke-width:.5px;cursor:pointer}
+.country:hover{fill:var(--hover)}
+
+/* ---------- panels ---------- */
+.sec{padding:14px}
+.sec h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;font-weight:700}
+.search{position:relative}
+.search input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);outline:none;font-size:16px}
+@media (min-width:861px){.search input{font-size:14px}}
+.search input:focus{border-color:var(--muted)}
+#results{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--panel);border:1px solid var(--line);border-radius:10px;max-height:300px;overflow:auto;z-index:20;display:none;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+#results div{padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+#results div:hover,#results div.act{background:var(--soft)}
+#results small{color:var(--muted)}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.quick button{border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:5px 11px;font-size:12px;cursor:pointer;white-space:nowrap}
+.quick button:hover{border-color:var(--muted)}
+.sel{display:grid;gap:8px}
+.selrow{border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+.selhead{display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:4px;flex:none}
+.selhead .nm{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{font-size:10px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--soft);color:var(--muted);border:1px solid var(--line);cursor:pointer;white-space:nowrap}
+.badge.base{background:var(--ink);color:var(--panel);border-color:var(--ink);cursor:default}
+.x{border:0;background:none;cursor:pointer;color:var(--muted);font-size:20px;line-height:1;padding:0 4px}
+.rot{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:11px;color:var(--muted)}
+.rot input{flex:1;min-width:0}
+.rot span{width:36px;text-align:right;font-variant-numeric:tabular-nums}
+.btns{display:flex;gap:8px;margin-top:10px}
+.btn{flex:1;border:1px solid var(--line);background:var(--soft);padding:8px 10px;border-radius:10px;cursor:pointer;font-weight:600;font-size:12.5px;white-space:nowrap}
+.btn.pri{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.opts{display:flex;flex-direction:column;gap:10px;font-size:12.5px}
+.opts label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.opts input[type=range]{width:110px}
+.metrics{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.metrics button{border:1px solid var(--line);background:none;border-radius:8px;padding:5px 9px;font-size:11.5px;cursor:pointer;color:var(--muted);font-weight:600}
+.metrics button.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.bar{display:grid;grid-template-columns:96px 1fr;gap:8px;align-items:center;margin:6px 0;font-size:12px}
+.bar .lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.bar .trk{position:relative;height:22px;background:var(--soft);border-radius:6px;overflow:hidden}
+.bar .fill{position:absolute;inset:0 auto 0 0;border-radius:6px}
+.bar .val{position:absolute;left:8px;top:50%;transform:translateY(-50%);font-weight:700;font-variant-numeric:tabular-nums;font-size:11.5px;text-shadow:0 0 3px var(--panel),0 0 3px var(--panel);white-space:nowrap}
+.stats{display:grid;gap:10px}
+.stat{border:1px solid var(--line);border-radius:12px;padding:10px 12px;border-left-width:4px}
+.stat h3{margin:0 0 6px;font-size:14px;display:flex;justify-content:space-between;gap:6px;align-items:baseline}
+.stat h3 small{color:var(--muted);font-weight:500;font-size:11px;text-align:right}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+.kv div{font-size:11px;color:var(--muted)}
+.kv b{display:block;color:var(--ink);font-size:13.5px;font-variant-numeric:tabular-nums}
+.up{color:#059669}.down{color:#dc2626}
+.note{font-size:11px;color:var(--muted);line-height:1.5}
+.note a{color:inherit}
+details.note summary{cursor:pointer;font-weight:600;font-size:12px;color:var(--ink);list-style-position:inside}
+details.note[open] summary{margin-bottom:8px}
+/* mobile / portrait: one stacked column ordered by task */
+@media (max-width:860px){
+  body{height:auto;display:block}
+  header{padding:8px 12px;min-height:46px}
+  header h1{font-size:15px}
+  header p,header .sep{display:none}
+  main{display:flex;flex-direction:column;padding:8px;gap:8px}
+  #side{display:contents}
+  #addcard{order:1} #stage{order:2} #selcard{order:3} #cmpcard{order:4} #statcard{order:5} #about{order:6}
+  #stage{height:60vh;height:60svh;min-height:340px;max-height:680px}
+  .quick{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:10px -12px 0;padding:0 12px 2px}
+  .quick::-webkit-scrollbar{display:none}
+  .quick button{flex:none}
+  .sel,.stats{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+  .sec{padding:12px}
+}
+@media (max-width:860px) and (orientation:landscape){ #stage{height:85vh;height:85svh;min-height:280px} }
+
+</style>
+</head>
+<body>
+<header>
+  <h1><svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true" style="flex:none">
+  <rect width="64" height="64" rx="14" fill="#0f172a"/>
+  <g stroke="#1e293b" stroke-width="1"><path d="M16 6v52M32 6v52M48 6v52M6 16h52M6 32h52M6 48h52"/></g>
+  <path d="M14 22 L24 13 L35 15 L43 11 L51 20 L49 31 L53 40 L44 47 L36 56 L28 50 L18 51 L13 41 L16 32 Z"
+        fill="#ea580c" fill-opacity=".18" stroke="#fb923c" stroke-width="2.6" stroke-linejoin="round" stroke-dasharray="4.5 2.6"/>
+  <path d="M19 25 L23 21 L28 22 L31 19 L36 22 L38 27 L41 30 L37 34 L36 39 L31 38 L27 41 L22 37 L19 32 L21 29 Z"
+        fill="#10b981" fill-opacity=".75" stroke="#34d399" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M32 34 L36 30 L41 31 L44 29 L47 33 L45 37 L47 42 L43 45 L39 44 L35 47 L33 43 L30 40 Z"
+        fill="#6366f1" fill-opacity=".75" stroke="#a5b4fc" stroke-width="2" stroke-linejoin="round"/>
+</svg>True-Size Country Comparator</h1>
+  <span class="sep"></span>
+  <p>Drag countries over each other at true scale · compare area, population today &amp; in 2100, and GDP</p>
+</header>
+
+<main>
+  <div class="card" id="stage">
+    <div id="loading">Loading boundaries…</div>
+    <svg id="svg"></svg>
+    <div id="empty">Nothing selected yet.<br>Search for a country, tap a preset, or switch to the World view.</div>
+    <div class="hud tabs" id="viewtabs" role="tablist">
+      <button id="tab-compare" class="on" role="tab">Compare</button>
+      <button id="tab-world" role="tab">World</button>
+    </div>
+    <div class="hud" id="zoomhud">
+      <button id="zin" title="Zoom in" aria-label="Zoom in">+</button>
+      <button id="zout" title="Zoom out" aria-label="Zoom out">−</button>
+      <button id="zfit" title="Fit to view" aria-label="Fit to view" style="font-size:14px">⤢</button>
+      <button id="dispbtn" title="Display options" aria-label="Display options" aria-expanded="false">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h7M12 4h2M2 12h2M7 12h7"/><circle cx="10.5" cy="4" r="1.6"/><circle cx="5.5" cy="12" r="1.6"/></svg>
+      </button>
+    </div>
+    <div class="hud" id="disp">
+      <h2>Display</h2>
+      <div class="opts">
+        <label>Fill opacity <input type="range" id="opacity" min="10" max="90" value="40"></label>
+        <label>Show labels <input type="checkbox" id="labels" checked></label>
+        <label>Show distant territories<br>(e.g. Hawaii, French Guiana) <input type="checkbox" id="far"></label>
+      </div>
+    </div>
+    <div class="hud" id="scalehud"><div id="scalebar"></div><span id="scaletxt"></span></div>
+    <div class="hud" id="hint">Drag shapes to move</div>
+    <div class="hud" id="tip"></div>
+  </div>
+
+  <aside id="side">
+    <div class="col" id="colL">
+      <div class="card sec" id="addcard">
+        <h2>Add a country</h2>
+        <div class="search">
+          <input id="q" type="search" placeholder="Search, e.g. Brazil, Japan, Kenya…" autocomplete="off" enterkeyhint="go">
+          <div id="results"></div>
+        </div>
+        <div class="quick" id="presets"></div>
+      </div>
+
+      <div class="card sec" id="selcard">
+        <h2>Selected <span id="selcount" style="font-weight:500"></span></h2>
+        <div class="sel" id="sel"></div>
+        <div class="btns">
+          <button class="btn pri" id="arrange">Arrange on base</button>
+          <button class="btn" id="resetrot">Reset rotation</button>
+          <button class="btn" id="clear">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="col" id="colR">
+      <div class="card sec" id="cmpcard">
+        <h2>Compare</h2>
+        <div class="metrics" id="metrics"></div>
+        <div id="bars"></div>
+      </div>
+
+      <div class="card sec" id="statcard">
+        <h2>Key stats</h2>
+        <div class="stats" id="stats"></div>
+      </div>
+
+      <details class="card sec note" id="about">
+        <summary>About the numbers &amp; sources</summary>
+        <b>About the numbers.</b> Population 2024 and 2100 are from the UN World Population Prospects 2024 (medium variant, 2100 rounded). GDP is 2024 nominal US$ (IMF WEO / World Bank); figures for countries in conflict or with unofficial exchange rates are rough estimates. Area is measured from the map boundaries (Natural Earth 1:50m, de facto borders) and can differ a few % from official figures. All values are approximate.
+        <br><br><b>Sources.</b> <a href="https://population.un.org/wpp/" target="_blank" rel="noopener">UN World Population Prospects 2024</a> · <a href="https://www.imf.org/en/Publications/WEO" target="_blank" rel="noopener">IMF World Economic Outlook</a> · <a href="https://data.worldbank.org/indicator/NY.GDP.MKTP.CD" target="_blank" rel="noopener">World Bank GDP</a> · Boundaries: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> via <a href="https://github.com/topojson/world-atlas" target="_blank" rel="noopener">world-atlas</a>.
+        <br><br><b>Why the shapes are true size.</b> Each country is drawn with its own Lambert azimuthal equal-area projection centred on itself at a shared scale, so moving it doesn't inflate or shrink it the way Mercator does.
+      </details>
+    </div>
+  </aside>
+</main>
+
+<script>
+// name (Natural Earth) : [population 2024 (M), population 2100 (M, UN medium), GDP 2024 (US$ bn)]
+const DATA = {
+"India":[1450.9,1505,3910],"China":[1419.3,633,18748],"United States of America":[345.4,421,29185],"Indonesia":[283.5,297,1403],
+"Pakistan":[251.3,511,374],"Nigeria":[232.7,477,252],"Brazil":[211.9,185,2171],"Bangladesh":[173.6,177,451],"Russia":[144.8,126,2161],
+"Ethiopia":[132.1,324,125],"Mexico":[130.9,116,1853],"Japan":[123.8,77,4026],"Egypt":[116.5,205,389],"Philippines":[115.8,140,462],
+"Dem. Rep. Congo":[109.3,431,70],"Vietnam":[101.0,91,476],"Iran":[91.6,77,434],"Turkey":[87.5,79,1323],"Germany":[84.6,74,4660],
+"Thailand":[71.7,38,527],"United Kingdom":[69.1,72,3644],"Tanzania":[68.6,245,79],"France":[66.5,60,3162],"South Africa":[64.0,76,401],
+"Italy":[59.3,38,2373],"Kenya":[56.4,117,120],"Myanmar":[54.5,46,65],"Colombia":[52.9,42,418],"South Korea":[51.7,22,1870],
+"Sudan":[50.4,135,30],"Uganda":[50.0,140,54],"Spain":[47.9,37,1731],"Algeria":[46.8,66,264],"Iraq":[46.0,106,265],
+"Argentina":[45.7,41,638],"Afghanistan":[42.6,105,17],"Yemen":[40.6,84,19],"Canada":[39.7,55,2241],"Poland":[38.5,20,915],
+"Morocco":[38.1,39,155],"Ukraine":[38.0,16,190],"Angola":[37.9,133,85],"Uzbekistan":[36.4,55,115],"Malaysia":[35.6,37,422],
+"Mozambique":[34.6,104,22],"Ghana":[34.4,59,76],"Peru":[34.2,34,289],"Saudi Arabia":[34.0,42,1100],"Madagascar":[32.0,82,17],
+"Côte d'Ivoire":[31.9,85,87],"Nepal":[29.7,25,43],"Cameroon":[29.1,77,53],"Venezuela":[28.4,28,100],"Niger":[27.0,160,19],
+"Australia":[26.7,40,1802],"North Korea":[26.5,22,null],"Syria":[24.7,48,21],"Mali":[24.5,79,23],"Burkina Faso":[23.5,55,23],
+"Taiwan":[23.2,12,780],"Sri Lanka":[23.1,17,99],"Malawi":[21.7,57,11],"Zambia":[21.3,64,26],"Kazakhstan":[20.6,31,288],
+"Chad":[20.3,75,18],"Chile":[19.8,14,330],"Romania":[19.0,12,382],"Somalia":[19.0,80,12],"Senegal":[18.5,50,32],
+"Guatemala":[18.4,23,113],"Netherlands":[18.2,17,1228],"Ecuador":[18.1,17,125],"Cambodia":[17.6,21,46],"Zimbabwe":[16.6,34,40],
+"Guinea":[14.8,40,25],"Benin":[14.5,39,21.5],"Rwanda":[14.3,30,14],"Burundi":[14.0,47,3],"Bolivia":[12.4,16,51],
+"Tunisia":[12.3,11,52],"S. Sudan":[11.9,30,5],"Haiti":[11.8,13,25],"Belgium":[11.8,12,670],"Jordan":[11.6,14,53],
+"Dominican Rep.":[11.4,11,125],"United Arab Emirates":[11.0,14,537],"Cuba":[11.0,6,null],"Honduras":[10.8,11,37],"Czechia":[10.7,9,345],
+"Sweden":[10.6,12,610],"Tajikistan":[10.6,20,14],"Papua New Guinea":[10.6,21,32],"Portugal":[10.4,7,308],"Azerbaijan":[10.3,9,74],
+"Greece":[10.0,7,257],"Hungary":[9.7,7,222],"Togo":[9.5,25,9.7],"Israel":[9.4,18,540],"Austria":[9.1,8,522],"Belarus":[9.1,6,76],
+"Switzerland":[8.9,10,936],"Sierra Leone":[8.6,17,7.4],"Laos":[7.8,9,15.8],"Turkmenistan":[7.5,10,82],"Hong Kong":[7.4,4,407],
+"Libya":[7.4,9,46],"Kyrgyzstan":[7.2,11,17.5],"Nicaragua":[7.0,7,19.6],"Paraguay":[6.9,7,43],"Bulgaria":[6.8,4,112],
+"Serbia":[6.6,4,89],"El Salvador":[6.3,5,35],"Congo":[6.3,17,15.7],"Denmark":[6.0,6,405],"Singapore":[5.8,5,547],
+"Lebanon":[5.8,5,20],"Finland":[5.6,5,300],"Norway":[5.6,6,485],"Liberia":[5.6,14,4.8],"Palestine":[5.5,11,13.7],
+"Slovakia":[5.5,4,140],"Central African Rep.":[5.3,16,2.8],"Oman":[5.3,8,107],"Ireland":[5.3,6,577],"New Zealand":[5.2,6,260],
+"Mauritania":[5.2,15,10.7],"Costa Rica":[5.1,4,95],"Kuwait":[5.0,6,160],"Panama":[4.5,5.5,87],"Croatia":[3.9,2.5,92],
+"Georgia":[3.8,3,33],"Eritrea":[3.5,8,2.6],"Mongolia":[3.5,5,23],"Uruguay":[3.4,2.5,82],"Puerto Rico":[3.2,2,120],
+"Bosnia and Herz.":[3.2,2,28],"Qatar":[3.05,4,220],"Moldova":[3.0,1.6,18],"Namibia":[3.0,5.5,13],"Armenia":[3.0,2.4,25],
+"Lithuania":[2.9,1.8,84],"Jamaica":[2.8,2,20],"Albania":[2.8,1.5,27],"Gambia":[2.8,7,2.6],"Botswana":[2.5,4,19.4],
+"Gabon":[2.5,5,21],"Lesotho":[2.3,3,2.3],"Guinea-Bissau":[2.2,5,2.2],"Slovenia":[2.1,1.8,72],"Eq. Guinea":[1.9,5,12.8],
+"Latvia":[1.9,1.1,43],"Macedonia":[1.8,1.1,16],"Kosovo":[1.6,null,11],"Bahrain":[1.6,2,47],"Trinidad and Tobago":[1.5,1.1,28],
+"Timor-Leste":[1.4,2.3,2.0],"Estonia":[1.36,1.1,43],"Cyprus":[1.36,1.5,35],"Mauritius":[1.27,0.9,15],"eSwatini":[1.24,1.6,4.9],
+"Djibouti":[1.17,1.7,4.1],"Fiji":[0.93,0.9,5.8],"Comoros":[0.87,1.6,1.4],"Guyana":[0.83,0.8,25],"Solomon Is.":[0.82,2,1.7],
+"Bhutan":[0.79,0.6,3.1],"Luxembourg":[0.67,0.8,90],"Montenegro":[0.63,0.4,8],"Suriname":[0.63,0.65,4.3],"W. Sahara":[0.59,1.0,null],
+"Malta":[0.54,0.5,25],"Maldives":[0.53,0.4,7],"Cabo Verde":[0.52,0.5,2.8],"Brunei":[0.46,0.45,15.5],"Belize":[0.42,0.6,3.3],
+"Bahamas":[0.40,0.35,15],"Iceland":[0.39,0.45,33],"Vanuatu":[0.33,0.8,1.1],"New Caledonia":[0.29,0.3,10],"Barbados":[0.28,0.2,6.7],
+"São Tomé and Principe":[0.235,0.45,0.75],"Samoa":[0.22,0.3,1.0],"Saint Lucia":[0.18,0.13,2.6],"Greenland":[0.056,0.05,3.3]
+};
+const DISPLAY = {"United States of America":"United States","Dem. Rep. Congo":"DR Congo","Central African Rep.":"Central African Republic",
+"Bosnia and Herz.":"Bosnia & Herzegovina","Eq. Guinea":"Equatorial Guinea","S. Sudan":"South Sudan","Dominican Rep.":"Dominican Republic",
+"Macedonia":"North Macedonia","eSwatini":"Eswatini","Solomon Is.":"Solomon Islands","W. Sahara":"Western Sahara","Congo":"Congo (Rep.)",
+"Antigua and Barb.":"Antigua & Barbuda","St. Vin. and Gren.":"St Vincent & Grenadines","Falkland Is.":"Falkland Islands",
+"Fr. Polynesia":"French Polynesia","Fr. S. Antarctic Lands":"French Southern Lands","N. Cyprus":"Northern Cyprus","Faeroe Is.":"Faroe Islands",
+"Turkey":"Türkiye"};
+const PRESETS = [
+  ["India vs Nigeria, Pakistan, S. Africa",["India","Nigeria","Pakistan","South Africa"]],
+  ["USA vs Europe's big 4",["United States of America","Germany","France","United Kingdom","Italy"]],
+  ["Africa's giants",["Dem. Rep. Congo","Nigeria","Ethiopia","Egypt","Tanzania"]],
+  ["China vs India",["China","India"]],
+  ["Germany vs Japan vs Brazil",["Brazil","Germany","Japan"]]
+];
+const PALETTE = ["#ea580c","#059669","#4f46e5","#e11d48","#0891b2","#ca8a04","#7c3aed","#db2777"];
+const MAX = 8, R = 6371.0088, FAR_KM = 5000;
+
+const S = { sel: [], view: "compare", k: 1, fitK: 1, pan: [0,0], opacity: .4, far: false, labels: true, metric: "area" };
+let FEAT = new Map(), names = [], worldG, worldPath, worldZoom;
+
+const svg = d3.select("#svg");
+const stage = document.getElementById("stage");
+const tip = document.getElementById("tip");
+
+// ---------- formatting ----------
+const fPop = m => m == null ? "n/a" : m >= 1000 ? (m/1000).toFixed(2)+"B" : m >= 10 ? m.toFixed(1)+"M" : m >= 1 ? m.toFixed(2)+"M" : Math.round(m*1000)+"k";
+const fPop0 = m => m == null ? "n/a" : m >= 1000 ? (m/1000).toFixed(2)+"B" : m >= 10 ? Math.round(m)+"M" : fPop(m);
+const fGdp = b => b == null ? "n/a" : b >= 1000 ? "$"+(b/1000).toFixed(2)+"T" : b >= 10 ? "$"+Math.round(b)+"B" : b >= 1 ? "$"+b.toFixed(1)+"B" : "$"+Math.round(b*1000)+"M";
+const fArea = a => a >= 1e6 ? (a/1e6).toFixed(2)+"M km²" : a >= 1e4 ? Math.round(a/1000).toLocaleString()+"k km²" : Math.round(a).toLocaleString()+" km²";
+const fNum = n => n == null ? "n/a" : Math.round(n).toLocaleString();
+const fPct = p => (p >= 10 ? Math.round(p) : p.toFixed(1)) + "%";
+
+// ---------- geometry helpers ----------
+const hav = (a,b) => d3.geoDistance(a,b)*R;
+function splitPolys(geom){
+  if (geom.type === "Polygon") return [geom.coordinates];
+  if (geom.type === "MultiPolygon") return geom.coordinates;
+  return [];
+}
+function buildFeature(name, geom){
+  const polys = splitPolys(geom);
+  const parts = polys.map(c => { const g={type:"Polygon",coordinates:c}; return {g, a:d3.geoArea(g), c:d3.geoCentroid(g)}; });
+  parts.sort((a,b)=>b.a-a.a);
+  const main = parts[0];
+  const near = parts.filter(p => hav(p.c, main.c) <= FAR_KM);
+  // centre = area-weighted centroid of the "near" parts, so e.g. Japan isn't centred on Honshu only
+  const nearGeom = {type:"MultiPolygon",coordinates:near.map(p=>p.g.coordinates)};
+  const fullGeom = {type:"MultiPolygon",coordinates:parts.map(p=>p.g.coordinates)};
+  const area = parts.reduce((s,p)=>s+p.a,0)*R*R;
+  return { name, label: DISPLAY[name] || name, nearGeom, fullGeom, center: d3.geoCentroid(nearGeom), area, d: DATA[name] || null, hasFar: near.length < parts.length };
+}
+
+// ---------- load ----------
+d3.json("countries-50m.json").then(topo => {
+  const geoms = topo.objects.countries.geometries;
+  const byName = n => geoms.filter(g => g.properties.name === n);
+  // Fold Somaliland into Somalia (UN figures cover both)
+  const som = byName("Somalia").concat(byName("Somaliland"));
+  const skip = new Set(["Somaliland","Antarctica"]);
+  for (const g of geoms){
+    const n = g.properties.name;
+    if (skip.has(n)) continue;
+    const geom = n === "Somalia" ? topojson.merge(topo, som) : topojson.feature(topo, g).geometry;
+    if (!geom) continue;
+    FEAT.set(n, buildFeature(n, geom));
+  }
+  names = [...FEAT.keys()].sort((a,b)=>FEAT.get(a).label.localeCompare(FEAT.get(b).label));
+  document.getElementById("loading").remove();
+  initUI();
+  setSelection(PRESETS[0][1]);
+}).catch(e => { document.getElementById("loading").textContent = "Couldn't load map boundaries."; console.error(e); });
+
+// ---------- selection ----------
+function nextColor(){ const used = new Set(S.sel.map(s=>s.color)); return PALETTE.find(c=>!used.has(c)) || PALETTE[S.sel.length%PALETTE.length]; }
+function addCountry(n, opts={}){
+  if (!FEAT.has(n) || S.sel.find(s=>s.name===n)) return;
+  if (S.sel.length >= MAX){ flash(`Up to ${MAX} countries at once`); return; }
+  S.sel.push({ name:n, color: nextColor(), x:0, y:0, angle:0 });
+  if (!opts.silent){ placeNew(S.sel[S.sel.length-1]); fit(); render(); }
+}
+function removeCountry(n){ S.sel = S.sel.filter(s=>s.name!==n); fit(); render(); }
+function setBase(n){ const i=S.sel.findIndex(s=>s.name===n); if(i>0){ const [s]=S.sel.splice(i,1); S.sel.unshift(s); arrange(); } }
+function setSelection(list){ S.sel=[]; list.forEach(n=>addCountry(n,{silent:true})); S.sel.forEach(s=>s.angle=0); arrange(); }
+
+// overlays start inside the base country, spread around its centre
+function arrange(){
+  if (!S.sel.length){ render(); return; }
+  const base = S.sel[0]; base.x = 0; base.y = 0;
+  const others = S.sel.slice(1);
+  const br = Math.sqrt(FEAT.get(base.name).area/Math.PI);
+  others.forEach((s,i) => {
+    if (others.length === 1){ s.x = 0; s.y = 0; return; }
+    const a = -Math.PI/2 + i*2*Math.PI/others.length;
+    const r = br*0.35;
+    s.x = Math.cos(a)*r; s.y = Math.sin(a)*r;
+  });
+  S.pan=[0,0]; fit(); render();
+}
+function placeNew(s){
+  if (S.sel.length===1){ s.x=0; s.y=0; return; }
+  const base = S.sel[0], n = S.sel.length - 1;
+  const r = Math.sqrt(FEAT.get(base.name).area/Math.PI)*0.3, a = n*2.39996;
+  s.x = base.x + Math.cos(a)*r; s.y = base.y + Math.sin(a)*r;
+}
+
+// ---------- compare view ----------
+function size(){ const r = stage.getBoundingClientRect(); return [r.width, r.height]; }
+function proj(s, k){
+  const f = FEAT.get(s.name), [w,h] = size();
+  return d3.geoAzimuthalEqualArea().rotate([-f.center[0], -f.center[1]]).angle(s.angle)
+    .scale(k).translate([w/2 + S.pan[0] + s.x*k/R, h/2 + S.pan[1] + s.y*k/R]).precision(.3);
+}
+function fit(){
+  if (!S.sel.length) return;
+  const [w,h] = size();
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for (const s of S.sel){
+    const f = FEAT.get(s.name);
+    const p = d3.geoAzimuthalEqualArea().rotate([-f.center[0],-f.center[1]]).angle(s.angle).scale(R).translate([s.x, s.y]);
+    const b = d3.geoPath(p).bounds(S.far ? f.fullGeom : f.nearGeom);
+    x0=Math.min(x0,b[0][0]); y0=Math.min(y0,b[0][1]); x1=Math.max(x1,b[1][0]); y1=Math.max(y1,b[1][1]);
+  }
+  const kmW = x1-x0, kmH = y1-y0;
+  const pad = w < 600 ? .86 : .8;
+  const ppk = Math.min(w*pad/kmW, h*pad/kmH);
+  S.k = S.fitK = ppk*R;
+  S.pan = [-(x0+x1)/2*ppk, -(y0+y1)/2*ppk];
+}
+
+function renderCompare(){
+  svg.selectAll("*").remove();
+  svg.on(".zoom", null);
+  const g = svg.append("g");
+  const groups = g.selectAll("g.overlay").data(S.sel, d=>d.name).join("g").attr("class","overlay");
+  const small = size()[0] < 600;
+  groups.each(function(s, i){
+    const f = FEAT.get(s.name), p = proj(s, S.k), path = d3.geoPath(p);
+    const el = d3.select(this);
+    el.append("path").attr("d", path(S.far ? f.fullGeom : f.nearGeom))
+      .attr("fill", s.color).attr("fill-opacity", i===0 ? Math.max(.12,S.opacity*.5) : S.opacity)
+      .attr("stroke", s.color).attr("stroke-width", i===0 ? 2.2 : 1.8)
+      .attr("stroke-dasharray", i===0 ? "6 3" : null).attr("stroke-linejoin","round");
+  });
+  const lab = g.append("g").attr("class","labels");
+  if (S.labels) S.sel.forEach(s => {
+    const f = FEAT.get(s.name), c = proj(s, S.k)(f.center);
+    const t = lab.append("g").datum(s).attr("transform",`translate(${c})`);
+    const tx = t.append("text").attr("class","olabel").attr("y",small?4:-2);
+    tx.append("tspan").text(f.label);
+    if (!small) tx.append("tspan").attr("class","osub").attr("x",0).attr("dy","1.2em").attr("y",null).text(fArea(f.area) + (f.d ? " · "+fPop(f.d[0])+" people" : ""));
+  });
+  groups.call(d3.drag()
+    .filter(ev => !ev.button && !(ev.touches && ev.touches.length > 1))
+    .on("start", function(){ d3.select(this).raise(); svg.select("g.labels").raise(); })
+    .on("drag", function(ev, s){ s.x += ev.dx*R/S.k; s.y += ev.dy*R/S.k; redrawOne(this, s); })
+  );
+  // wheel / pinch zooms, dragging empty space pans. S.k and S.pan stay the source of truth;
+  // the zoom behaviour only supplies the change since the previous event.
+  let tp;
+  svg.call(d3.zoom().scaleExtent([1e-6, 1e6])
+    .on("start", ev => { tp = ev.transform; })
+    .on("zoom", ev => {
+      const t = ev.transform, [w,h] = size();
+      let f = t.k/tp.k;
+      const k2 = clampK(S.k*f); f = k2/S.k;
+      S.pan = [0,1].map(i => (i?t.y:t.x) + f*((i?h:w)/2 + S.pan[i] - (i?tp.y:tp.x)) - (i?h:w)/2);
+      S.k = k2; tp = t;
+      g.selectAll("g.overlay").each(function(s){ redrawOne(this,s); });
+      updateScale();
+    }))
+    .on("dblclick.zoom", null);
+  updateScale();
+}
+function redrawOne(node, s){
+  const f = FEAT.get(s.name), p = proj(s, S.k);
+  const el = d3.select(node);
+  el.select("path").attr("d", d3.geoPath(p)(S.far ? f.fullGeom : f.nearGeom));
+  svg.selectAll("g.labels > g").filter(d=>d===s).attr("transform",`translate(${p(f.center)})`);
+}
+function updateScale(){
+  const show = S.view==="compare";
+  document.getElementById("scalehud").style.display = show ? "flex" : "none";
+  if (!show) return;
+  const kmPerPx = R/S.k, target = 90*kmPerPx;
+  const steps=[10,20,50,100,200,250,500,1000,2000,2500,5000];
+  const km = steps.reduce((b,s)=> Math.abs(s-target)<Math.abs(b-target)?s:b, steps[0]);
+  document.getElementById("scalebar").style.width = (km/kmPerPx)+"px";
+  document.getElementById("scaletxt").textContent = km.toLocaleString()+" km";
+}
+function clampK(k){ return Math.max(S.fitK/25, Math.min(S.fitK*60, k)); }
+function zoomBy(f){
+  if (S.view==="world"){ svg.transition().duration(250).call(worldZoom.scaleBy, f); return; }
+  const k2 = clampK(S.k*f); f = k2/S.k;
+  S.k = k2; S.pan = S.pan.map(v=>v*f); renderCompare();
+}
+
+// ---------- world view ----------
+function renderWorld(){
+  svg.selectAll("*").remove();
+  const [w,h] = size();
+  const sphere = {type:"Sphere"};
+  const p = d3.geoEqualEarth().fitExtent([[10,10],[w-10,h-10]], sphere);
+  worldPath = d3.geoPath(p);
+  const root = svg.append("g");
+  root.append("path").attr("d", worldPath(sphere)).attr("fill","var(--panel)").attr("stroke","var(--line)");
+  root.append("path").attr("d", worldPath(d3.geoGraticule10())).attr("fill","none").attr("stroke","var(--grid)").attr("stroke-width",.6);
+  const selMap = new Map(S.sel.map(s=>[s.name,s.color]));
+  root.selectAll("path.country").data([...FEAT.values()]).join("path").attr("class","country")
+    .attr("d", f => worldPath(f.fullGeom))
+    .style("fill", f => selMap.get(f.name) || null)
+    .on("click", (ev,f) => { S.sel.find(s=>s.name===f.name) ? removeCountry(f.name) : addCountry(f.name); })
+    .on("pointermove", (ev,f) => showTip(ev, f))
+    .on("pointerleave", () => tip.style.display="none");
+  worldZoom = d3.zoom().scaleExtent([1,12]).on("zoom", ev => { root.attr("transform", ev.transform); root.selectAll("path.country").attr("stroke-width", .5/ev.transform.k); });
+  svg.call(worldZoom).on("dblclick.zoom", null);
+  svg.call(worldZoom.transform, S.worldT || d3.zoomIdentity);
+  worldZoom.on("end", ev => S.worldT = ev.transform);
+}
+function showTip(ev, f){
+  const r = stage.getBoundingClientRect();
+  const d = f.d;
+  tip.innerHTML = `<b>${f.label}</b>${fArea(f.area)}<br>${d?`Pop ${fPop(d[0])} → ${fPop0(d[1])} (2100)<br>GDP ${fGdp(d[2])}`:"No data"}<br><span style="color:var(--muted)">${S.sel.find(s=>s.name===f.name)?"Click to remove":"Click to add"}</span>`;
+  tip.style.display="block";
+  let x = ev.clientX - r.left + 14, y = ev.clientY - r.top + 14;
+  if (x + 180 > r.width) x -= 200;
+  if (y + 110 > r.height) y -= 120;
+  tip.style.left = x+"px"; tip.style.top = y+"px";
+}
+
+// ---------- panels ----------
+const METRICS = {
+  area:{label:"Area", v:f=>f.area, fmt:fArea},
+  pop:{label:"Pop 2024", v:f=>f.d?.[0], fmt:fPop},
+  pop2100:{label:"Pop 2100", v:f=>f.d?.[1], fmt:fPop0},
+  gdp:{label:"GDP", v:f=>f.d?.[2], fmt:fGdp},
+  gdppc:{label:"GDP / person", v:f=>f.d&&f.d[2]!=null?f.d[2]*1e3/f.d[0]:null, fmt:v=>v==null?"n/a":"$"+fNum(v)},
+  dens:{label:"Density", v:f=>f.d?f.d[0]*1e6/f.area:null, fmt:v=>v==null?"n/a":fNum(v)+"/km²"}
+};
+function renderPanels(){
+  document.getElementById("selcount").textContent = `(${S.sel.length}/${MAX})`;
+  const base = S.sel[0] && FEAT.get(S.sel[0].name);
+  // selected list
+  document.getElementById("sel").innerHTML = S.sel.length ? S.sel.map((s,i)=>`
+    <div class="selrow">
+      <div class="selhead"><span class="dot" style="background:${s.color}"></span><span class="nm">${FEAT.get(s.name).label}</span>
+        ${i===0?'<span class="badge base">BASE</span>':`<span class="badge" data-base="${s.name}">Set as base</span>`}
+        <button class="x" data-rm="${s.name}" aria-label="Remove">×</button></div>
+      <div class="rot">Rotate <input type="range" min="-180" max="180" value="${s.angle}" data-rot="${s.name}" style="accent-color:${s.color}"><span>${s.angle}°</span></div>
+    </div>`).join("") : `<div class="note">Nothing selected. Search, tap a preset, or tap countries in the World view.</div>`;
+  // metric bars
+  document.getElementById("metrics").innerHTML = Object.entries(METRICS).map(([k,m])=>`<button data-m="${k}" class="${S.metric===k?"on":""}">${m.label}</button>`).join("");
+  const M = METRICS[S.metric];
+  const vals = S.sel.map(s=>({s, f:FEAT.get(s.name), v:M.v(FEAT.get(s.name))}));
+  const max = d3.max(vals, d=>d.v) || 1;
+  document.getElementById("bars").innerHTML = vals.map(({s,f,v})=>`
+    <div class="bar"><div class="lab" title="${f.label}">${f.label}</div>
+    <div class="trk"><div class="fill" style="width:${v==null?0:Math.max(1.5,v/max*100)}%;background:${s.color};opacity:.55"></div>
+    <div class="val">${M.fmt(v)}${base&&v!=null&&f!==base&&M.v(base)?` <span style="font-weight:500;color:var(--muted)">· ${fPct(v/M.v(base)*100)} of ${base.label}</span>`:""}</div></div></div>`).join("");
+  // stat cards
+  document.getElementById("stats").innerHTML = S.sel.map((s,i)=>{
+    const f = FEAT.get(s.name), d = f.d;
+    const chg = d && d[1]!=null ? (d[1]/d[0]-1)*100 : null;
+    return `<div class="stat" style="border-left-color:${s.color}">
+      <h3>${f.label}<small>${i>0&&base?fPct(f.area/base.area*100)+" of "+base.label+"'s area":"base"}</small></h3>
+      <div class="kv">
+        <div>Area<b>${fArea(f.area)}</b></div>
+        <div>GDP (2024)<b>${d?fGdp(d[2]):"n/a"}</b></div>
+        <div>Population 2024<b>${d?fPop(d[0]):"n/a"}</b></div>
+        <div>Population 2100<b>${d&&d[1]!=null?fPop0(d[1]):"n/a"} ${chg!=null?`<span class="${chg>=0?"up":"down"}" style="font-size:11px">${chg>=0?"+":""}${Math.round(chg)}%</span>`:""}</b></div>
+        <div>GDP per person<b>${METRICS.gdppc.fmt(METRICS.gdppc.v(f))}</b></div>
+        <div>Density now → 2100<b>${d?fNum(d[0]*1e6/f.area)+(d[1]!=null?" → "+fNum(d[1]*1e6/f.area):""):"n/a"}<span style="font-size:10px;color:var(--muted);font-weight:500"> /km²</span></b></div>
+      </div>${f.hasFar&&!S.far?`<div class="note" style="margin-top:6px">Overlay hides far-off territories; area includes them.</div>`:""}</div>`;
+  }).join("");
+}
+
+function render(){
+  if (S.view==="compare") renderCompare(); else renderWorld();
+  document.getElementById("empty").style.display = S.view==="compare" && !S.sel.length ? "flex" : "none";
+  const narrow = size()[0] < 600;
+  document.getElementById("hint").textContent = S.view==="compare"
+    ? (narrow ? "Drag shapes · pinch to zoom" : "Drag shapes to move · drag background to pan · scroll to zoom")
+    : (narrow ? "Tap to add/remove · pinch to zoom" : "Click countries to add/remove · scroll to zoom");
+  updateScale();
+  renderPanels();
+}
+function flash(msg){ const h=document.getElementById("hint"); const o=h.textContent; h.textContent=msg; h.style.color="#dc2626"; setTimeout(()=>{h.textContent=o;h.style.color="";},1800); }
+
+// ---------- UI wiring ----------
+function initUI(){
+  const q = document.getElementById("q"), res = document.getElementById("results");
+  let act = 0, hits = [];
+  const draw = () => {
+    const t = q.value.trim().toLowerCase();
+    if (!t){ res.style.display="none"; return; }
+    hits = names.filter(n => FEAT.get(n).label.toLowerCase().includes(t) || n.toLowerCase().includes(t))
+      .sort((a,b)=> (FEAT.get(a).label.toLowerCase().startsWith(t)?0:1)-(FEAT.get(b).label.toLowerCase().startsWith(t)?0:1)).slice(0,12);
+    act = 0;
+    res.innerHTML = hits.length ? hits.map((n,i)=>`<div data-n="${n}" class="${i===0?"act":""}"><span>${FEAT.get(n).label}</span><small>${S.sel.find(s=>s.name===n)?"added":fArea(FEAT.get(n).area)}</small></div>`).join("") : `<div style="color:var(--muted)">No match</div>`;
+    res.style.display="block";
+  };
+  const pick = n => { addCountry(n); q.value=""; res.style.display="none"; };
+  q.addEventListener("input", draw);
+  q.addEventListener("keydown", e => {
+    const items=[...res.querySelectorAll("[data-n]")]; if(!items.length) return;
+    if (e.key==="ArrowDown"||e.key==="ArrowUp"){ e.preventDefault(); act=(act+(e.key==="ArrowDown"?1:-1)+items.length)%items.length; items.forEach((x,i)=>x.classList.toggle("act",i===act)); }
+    if (e.key==="Enter"){ pick(items[act].dataset.n); }
+    if (e.key==="Escape"){ res.style.display="none"; }
+  });
+  // keep the dropdown open until the tap/click completes, so the click can't fall through to the presets underneath
+  res.addEventListener("pointerdown", e => e.preventDefault());
+  res.addEventListener("mousedown", e => e.preventDefault());
+  res.addEventListener("click", e => { e.stopPropagation(); const d=e.target.closest("[data-n]"); if(d) pick(d.dataset.n); });
+  q.addEventListener("blur", ()=> setTimeout(()=>res.style.display="none",250));
+
+  document.getElementById("presets").innerHTML = PRESETS.map((p,i)=>`<button data-p="${i}">${p[0]}</button>`).join("");
+  document.getElementById("presets").addEventListener("click", e => { const b=e.target.closest("[data-p]"); if(b){ setSelection(PRESETS[+b.dataset.p][1]); } });
+
+  const sel = document.getElementById("sel");
+  sel.addEventListener("click", e => {
+    const rm=e.target.closest("[data-rm]"); if(rm) removeCountry(rm.dataset.rm);
+    const b=e.target.closest("[data-base]"); if(b) setBase(b.dataset.base);
+  });
+  sel.addEventListener("input", e => {
+    const r=e.target.closest("[data-rot]"); if(!r) return;
+    const s=S.sel.find(x=>x.name===r.dataset.rot); s.angle=+r.value; r.nextElementSibling.textContent=s.angle+"°";
+    if (S.view==="compare"){ svg.selectAll("g.overlay").filter(d=>d===s).each(function(){ redrawOne(this,s); }); }
+  });
+  document.getElementById("metrics").addEventListener("click", e => { const b=e.target.closest("[data-m]"); if(b){ S.metric=b.dataset.m; renderPanels(); }});
+  document.getElementById("arrange").onclick = () => { if(S.view!=="compare") switchView("compare"); arrange(); };
+  document.getElementById("resetrot").onclick = () => { S.sel.forEach(s=>s.angle=0); render(); };
+  document.getElementById("clear").onclick = () => { S.sel=[]; render(); };
+  document.getElementById("opacity").oninput = e => { S.opacity = e.target.value/100; if(S.view==="compare") svg.selectAll("g.overlay path").attr("fill-opacity",(d,i,n)=> S.sel.indexOf(d3.select(n[i].parentNode).datum())===0?Math.max(.12,S.opacity*.5):S.opacity); };
+  document.getElementById("far").onchange = e => { S.far = e.target.checked; fit(); render(); };
+  document.getElementById("labels").onchange = e => { S.labels = e.target.checked; render(); };
+  document.getElementById("zin").onclick = () => zoomBy(1.4);
+  document.getElementById("zout").onclick = () => zoomBy(1/1.4);
+  document.getElementById("zfit").onclick = () => { if(S.view==="world"){ svg.transition().duration(300).call(worldZoom.transform, d3.zoomIdentity); } else { fit(); render(); } };
+  const disp = document.getElementById("disp"), dbtn = document.getElementById("dispbtn");
+  const setDisp = open => { disp.classList.toggle("open", open); dbtn.classList.toggle("on", open); dbtn.setAttribute("aria-expanded", open); };
+  dbtn.onclick = e => { e.stopPropagation(); setDisp(!disp.classList.contains("open")); };
+  document.addEventListener("pointerdown", e => { if (!disp.contains(e.target) && !dbtn.contains(e.target)) setDisp(false); });
+  document.addEventListener("keydown", e => { if (e.key==="Escape") setDisp(false); });
+  document.getElementById("tab-compare").onclick = () => switchView("compare");
+  document.getElementById("tab-world").onclick = () => switchView("world");
+  let rt; new ResizeObserver(()=>{ clearTimeout(rt); rt=setTimeout(()=>{ if(S.view==="compare") fit(); render(); },120); }).observe(stage);
+}
+function switchView(v){
+  S.view=v; tip.style.display="none";
+  document.getElementById("tab-compare").classList.toggle("on", v==="compare");
+  document.getElementById("tab-world").classList.toggle("on", v==="world");
+  if (v==="compare") fit();
+  render();
+}
+</script>
+</body>
+</html>
