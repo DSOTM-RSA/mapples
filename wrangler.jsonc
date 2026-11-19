@@ -1,0 +1,8 @@
+// Cloudflare Workers config: serve this folder as a static site (no Worker script).
+{
+  "name": "mapples",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "."
+  }
+}

@@ -27,9 +27,15 @@ logo-512.png          large logo for social and profile images
 vendor/               D3 7.9.0 and topojson-client 3.1.0 (minified) with their licences
 fonts/                Inter variable font (latin, latin-ext) with its licence
 LICENSE               MIT licence for this project's code
+wrangler.jsonc        Cloudflare Workers config (static assets)
+.assetsignore         files excluded from the deployed site
 ```
 
-There is no build step and no third-party requests at runtime: the libraries ([D3](https://d3js.org/), [topojson-client](https://github.com/topojson/topojson-client)) and the [Inter](https://rsms.me/inter/) font are self-hosted, so it can be deployed as-is to any static host (e.g. Cloudflare Pages: framework preset "None", no build command, output directory `/`).
+There is no build step and no third-party requests at runtime: the libraries ([D3](https://d3js.org/), [topojson-client](https://github.com/topojson/topojson-client)) and the [Inter](https://rsms.me/inter/) font are self-hosted, so it can be deployed as-is to any static host .
+
+## Deploy
+
+It's deployed as a static-assets-only Cloudflare Worker. `wrangler.jsonc` serves the repo root as the site, and `.assetsignore` keeps repo-only files (README, config, `.git`) from being published. With Workers Builds connected to this repo, every push to `main` deploys; to deploy by hand, run `npx wrangler deploy`.
 
 ## Run locally
 
