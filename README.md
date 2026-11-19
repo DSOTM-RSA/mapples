@@ -1,8 +1,8 @@
-<p align="center"><img src="logo.svg" width="96" alt="True-Size Country Comparator logo"></p>
+<p align="center"><img src="logo.svg" width="96" alt="Mapples logo"></p>
 
-# True-Size Country Comparator
+# Mapples
 
-An interactive map for comparing countries at their true size. Pick countries, drag them over each other, rotate them, and compare area, population today and in 2100, and GDP.
+**Apples-to-apples country comparisons, at true size.** An interactive map for comparing countries at their true size. Pick countries, drag them over each other, rotate them, and compare area, population today and in 2100, and GDP.
 
 Mercator maps make Greenland look as big as Africa and India look small. Here every country is drawn with its own Lambert azimuthal equal-area projection centred on itself, at one shared scale. So when you drag Nigeria over India, you see their real relative sizes.
 
@@ -24,9 +24,12 @@ logo.svg              logo / favicon
 favicon-32.png        PNG favicon
 apple-touch-icon.png  iOS home-screen icon
 logo-512.png          large logo for social and profile images
+vendor/               D3 7.9.0 and topojson-client 3.1.0 (minified) with their licences
+fonts/                Inter variable font (latin, latin-ext) with its licence
+LICENSE               MIT licence for this project's code
 ```
 
-There is no build step. The app loads [D3](https://d3js.org/) and [topojson-client](https://github.com/topojson/topojson-client) from public CDNs.
+There is no build step and no third-party requests at runtime: the libraries ([D3](https://d3js.org/), [topojson-client](https://github.com/topojson/topojson-client)) and the [Inter](https://rsms.me/inter/) font are self-hosted, so it can be deployed as-is to any static host (e.g. Cloudflare Pages: framework preset "None", no build command, output directory `/`).
 
 ## Run locally
 
@@ -51,7 +54,9 @@ python3 -m http.server 8000
 
 ## Credits and licences
 
+- The app code is released under the [MIT licence](LICENSE).
 - Natural Earth data is in the public domain.
-- world-atlas, D3 and topojson-client are released under the ISC licence.
+- world-atlas, D3 and topojson-client are released under the ISC licence (copies in `vendor/`).
+- Inter is released under the SIL Open Font License 1.1 (copy in `fonts/OFL.txt`).
 - UN WPP data: © United Nations, DESA, Population Division, licensed under [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/).
 - IMF and World Bank data are used under their respective terms of use.
