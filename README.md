@@ -22,8 +22,8 @@ Switch from **Explore** to **Play** in the header (or open `#play`) for five geo
 | Game | How it works |
 |---|---|
 | **Silhouette** | Name the country from its outline. You type the answer (no multiple choice) and get 3 tries. Optional hints (region, size and population, location) cost 25% each. |
-| **Higher or lower** | Is the next country higher or lower on area, population (now or in 2100), GDP, GDP per person or density? One wrong answer ends the run; streaks multiply the points. For area questions the shapes are not drawn to scale until you answer. |
-| **How many fit?** | How many times does one country fit inside another? Both are drawn at true scale; you answer on a logarithmic slider and score by how close you are. |
+| **Higher or lower** | Is the next country higher or lower on area, population (now or in 2100), GDP, GDP per person or density? One wrong answer ends the run; streaks multiply the points. For area questions the shapes are shown at the same size until you answer, then morph to true scale. |
+| **How many fit?** | How many times does one country fit inside another? The two shapes are shown at the same size (not to scale), so you answer from what you know, on a logarithmic slider. When you lock in, they morph into their true-scale overlay; you score by how close you were. |
 | **Pin it** | Drop a pin where the country is. Inside the country is full marks; points fall off with distance from its border. Borders are hidden on Medium and Hard. |
 | **Rank it** | Put five countries in order by a metric. You score for every pair in the right order, ×1.5 for a perfect order. |
 
