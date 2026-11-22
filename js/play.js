@@ -71,6 +71,7 @@ const fmtv = (m, v) => METRICS[m].fmt(v);
 // Stage drawing
 // ---------------------------------------------------------------------------
 function clearStage(){
+  svg.interrupt("morph");
   svg.selectAll("*").remove();
   svg.on(".zoom", null).on("click.play", null);
   stage.querySelectorAll(".playidle").forEach(n => n.remove());
@@ -79,24 +80,26 @@ function clearStage(){
 }
 
 /**
- * Draw countries at true scale (one shared scale) or each fitted to its own slot.
- * items: [{f, color, cls, dash, label, sub}]
- * overlay: every item centred on the first item's centroid (How many fit?)
- * independent: each item scaled to fill its own slot (hides true size)
+ * Lay out countries either at one shared (true) scale or each fitted to its own slot.
+ * items: [{f, color, cls, dash, label, sub, geom?, center?}]
+ * overlay: every item centred on the first item's frame (How many fit?)
+ * independent: each item scaled to fill its own equal-sized slot (hides true size)
+ * Returns {base, place}: place[i] = {k (px per km), tx, ty} for an azimuthal projection centred on the item.
  */
-function drawTrue(items, { overlay = false, independent = false, pad = .78 } = {}){
-  clearStage();
-  const [W, H] = size(), n = items.length;
+function layoutTrue(items, { overlay = false, independent = false, pad = .78 } = {}){
+  // keep clear of the round counter (top-left), zoom buttons (top-right) and the note line (bottom)
+  const [SW, SH] = size(), INS = { t: 48, b: 24, l: 12, r: SW < 700 ? 56 : 12 };
+  const W = SW - INS.l - INS.r, H = SH - INS.t - INS.b, n = items.length;
   const vertical = !overlay && n > 1 && H > W * 1.05;
-  const g = svg.append("g"), labels = svg.append("g");
-  items.forEach(it => { it.geom = it.geom || it.f.nearGeom; it.center = it.center || it.f.center; });
+  // compact outline (main landmass + nearby parts): far-off islands would only shrink the shape; areas still count them
+  items.forEach(it => { const c = silGeom(it.f); it.geom = it.geom || c.geom; it.center = it.center || c.center; });
   const base = items.map(it => {
     const pr = d3.geoAzimuthalEqualArea().rotate([-it.center[0], -it.center[1]]).scale(R).translate([0, 0]);
     const b = d3.geoPath(pr).bounds(it.geom);
     return { it, b, w: b[1][0] - b[0][0], h: b[1][1] - b[0][1] };
   });
-  const labelSpace = items.some(it => it.label) ? (it => it.sub ? 40 : 22) : () => 0;
-  const place = []; // {k (px per km), tx, ty}
+  const labelSpace = it => it.label ? (it.sub ? 40 : 22) : 0;
+  const place = [];
   if (overlay){
     const b0 = base[0].b, k = Math.min(W * pad / base[0].w, (H - 30) * pad / base[0].h);
     const tx = W / 2 - (b0[0][0] + b0[1][0]) / 2 * k, ty = H / 2 - (b0[0][1] + b0[1][1]) / 2 * k;
@@ -125,22 +128,57 @@ function drawTrue(items, { overlay = false, independent = false, pad = .78 } = {
       }
     });
   }
-  base.forEach((d, i) => {
-    const { it } = d, { k, tx, ty } = place[i];
-    const pr = d3.geoAzimuthalEqualArea().rotate([-it.center[0], -it.center[1]]).scale(k * R).translate([tx, ty]).precision(.3);
-    const path = g.append("path").attr("d", d3.geoPath(pr)(it.geom)).attr("stroke-linejoin", "round");
-    if (it.cls) path.attr("class", it.cls);
-    else path.attr("fill", it.color).attr("fill-opacity", it.dash ? .12 : .45).attr("stroke", it.color)
-             .attr("stroke-width", it.dash ? 2.2 : 1.8).attr("stroke-dasharray", it.dash ? "6 3" : null);
-    if (it.label){
-      const x = tx + (d.b[0][0] + d.b[1][0]) / 2 * k;
-      // overlay: the outer shape is labelled above (kept clear of the round counter), the inner one below
-      const y = overlay && !i ? Math.max(62, ty + d.b[0][1] * k - 10) : ty + d.b[1][1] * k + 18;
-      const t = labels.append("text").attr("class", "plabel").attr("x", x).attr("y", y).text(it.label);
-      if (it.sub) labels.append("text").attr("class", "plabel sub").attr("x", x).attr("y", +t.attr("y") + 16).text(it.sub);
-    }
+  place.forEach(p => { p.tx += INS.l; p.ty += INS.t; });
+  return { base, place, overlay };
+}
+const projAt = (it, p) => d3.geoAzimuthalEqualArea().rotate([-it.center[0], -it.center[1]]).scale(p.k * R).translate([p.tx, p.ty]).precision(.3);
+function styleShape(path, it){
+  path.attr("stroke-linejoin", "round");
+  if (it.cls) path.attr("class", it.cls);
+  else path.attr("fill", it.color).attr("fill-opacity", it.dash ? .12 : .45).attr("stroke", it.color)
+           .attr("stroke-width", it.dash ? 2.2 : 1.8).attr("stroke-dasharray", it.dash ? "6 3" : null);
+}
+function drawLabels(layer, L){
+  L.base.forEach((d, i) => {
+    const { it } = d, { k, tx, ty } = L.place[i];
+    if (!it.label) return;
+    const x = tx + (d.b[0][0] + d.b[1][0]) / 2 * k;
+    // overlay: the outer shape is labelled above (kept clear of the round counter), the inner one below
+    const y = L.overlay && !i ? Math.max(62, ty + d.b[0][1] * k - 10) : ty + d.b[1][1] * k + 18;
+    layer.append("text").attr("class", "plabel").attr("x", x).attr("y", y).text(it.label);
+    if (it.sub) layer.append("text").attr("class", "plabel sub").attr("x", x).attr("y", y + 16).text(it.sub);
   });
-  return place;
+}
+function noteOnStage(text){
+  const [W, H] = size();
+  svg.append("text").attr("class", "plabel sub").attr("x", W / 2).attr("y", H - 14).text(text);
+}
+
+/** Draw countries with layoutTrue's options. */
+function drawTrue(items, opts = {}){
+  clearStage();
+  const L = layoutTrue(items, opts);
+  const g = svg.append("g");
+  L.base.forEach((d, i) => styleShape(g.append("path").attr("d", d3.geoPath(projAt(d.it, L.place[i]))(d.it.geom)), d.it));
+  drawLabels(svg.append("g"), L);
+  return L.place;
+}
+
+/** Morph from one layout to another (e.g. equal-size shapes into their true-scale positions), then label. */
+function animateTrue(items, fromOpts, toOpts, ms = 1300){
+  clearStage();
+  const A = layoutTrue(items, fromOpts), B = layoutTrue(items, toOpts);
+  const g = svg.append("g"), labels = svg.append("g");
+  const paths = A.base.map((d, i) => { const p = g.append("path").attr("d", d3.geoPath(projAt(d.it, A.place[i]))(d.it.geom)); styleShape(p, d.it); return p; });
+  svg.transition("morph").delay(250).duration(ms).ease(d3.easeCubicInOut)
+    .tween("morph", () => t => {
+      A.base.forEach((d, i) => {
+        const a = A.place[i], b = B.place[i];
+        const p = { k: a.k * Math.pow(b.k / a.k, t), tx: a.tx + (b.tx - a.tx) * t, ty: a.ty + (b.ty - a.ty) * t };
+        paths[i].attr("d", d3.geoPath(projAt(d.it, p))(d.it.geom));
+      });
+    })
+    .on("end", () => drawLabels(labels, B));
 }
 
 /** Equal Earth world map with optional highlights, pin, answer line; tap handler; zoom kept across redraws of one round. */
@@ -350,8 +388,11 @@ const GAMES = {
     stage(q){
       const reveal = P.phase === "reveal";
       const va = fmtv(q.m, val(q.m, q.a)), vb = reveal ? fmtv(q.m, val(q.m, q.b)) : "?";
-      drawTrue([{ f: q.a, color: C1, label: q.a.label, sub: va }, { f: q.b, color: C2, label: q.b.label, sub: vb }],
-               { independent: q.m === "area" && !reveal });
+      const items = [{ f: q.a, color: C1, label: q.a.label, sub: va }, { f: q.b, color: C2, label: q.b.label, sub: vb }];
+      if (q.m !== "area") return drawTrue(items);
+      if (!reveal){ drawTrue(items, { independent: true }); return noteOnStage("Not to scale"); }
+      if (q.animate){ q.animate = false; return animateTrue(items, { independent: true }, {}); }
+      drawTrue(items);
     },
     panel(q){
       const mq = METRIC_Q[q.m], reveal = P.phase === "reveal";
@@ -370,6 +411,7 @@ const GAMES = {
       if (P.phase !== "ask") return;
       const va = val(q.m, q.a), vb = val(q.m, q.b);
       q.up = vb > va;
+      q.animate = q.m === "area";
       if (up === q.up){
         const h = clamp(1 - Math.log10(Math.max(va, vb) / Math.min(va, vb)) / 1.5, 0, 1);
         const streakMult = P.daily ? 1 : Math.min(2, 1 + .1 * P.streak);
@@ -399,14 +441,18 @@ const GAMES = {
       return null;
     },
     stage(q){
-      drawTrue([{ f: q.big, color: "#ea580c", dash: true, label: q.big.label },
-                { f: q.small, color: C1, label: q.small.label }], { overlay: true, pad: .8 });
+      const items = [{ f: q.big, color: "#ea580c", dash: true, label: q.big.label },
+                     { f: q.small, color: C1, label: q.small.label }];
+      const equal = { independent: true, pad: .7 }, truth = { overlay: true, pad: .8 };
+      if (P.phase === "ask"){ drawTrue(items, equal); return noteOnStage("Not to scale"); }
+      if (q.animate){ q.animate = false; return animateTrue(items, equal, truth); }
+      drawTrue(items, truth);
     },
     guessOf: s => Math.pow(10, s),
     fmtGuess(g){ return g < 10 ? g.toFixed(1) : String(Math.round(g)); },
     panel(q){
       const g = this.guessOf(q.s);
-      const prompt = `<p class="prompt">How many times does ${esc(nm(q.small))} fit inside ${esc(nm(q.big))}?<small>Both are drawn at true scale. The slider is logarithmic.</small></p>`;
+      const prompt = `<p class="prompt">How many times does ${esc(nm(q.small))} fit inside ${esc(nm(q.big))}?<small>${P.phase === "ask" ? "The shapes are not to scale: use what you know. " : "Now at true scale. "}The slider is logarithmic.</small></p>`;
       const slider = `<div class="slider"><div class="val"><span id="fitv">${this.fmtGuess(g)}</span> <small>×</small></div>
         <input id="fitr" type="range" min="0" max="3" step="0.005" value="${q.s}" ${P.phase === "ask" ? "" : "disabled"} aria-label="Your estimate">
         <div class="ticks"><span>1</span><span>10</span><span>100</span><span>1,000</span></div></div>`;
@@ -418,6 +464,7 @@ const GAMES = {
     lock(q){
       if (P.phase !== "ask") return;
       const g = this.guessOf(q.s), acc = Math.max(0, 1 - Math.abs(Math.log(g / q.ans)) / Math.log(5));
+      q.animate = true;
       const m = 1 + .8 * Math.log10(q.ans);
       finishRound({ pts: Math.round(100 * acc * m), grade: acc >= .8 ? "g" : acc > 0 ? "o" : "b", label: `${q.small.label} in ${q.big.label}` });
     },
