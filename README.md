@@ -15,10 +15,33 @@ Mercator maps make Greenland look as big as Africa and India look small. Here ev
 - **Presets:** India vs Nigeria/Pakistan/South Africa, USA vs Europe's big 4, Africa's giants, and more.
 - Works on mobile (touch drag, pinch zoom) and in dark mode.
 
+## Play mode
+
+Switch from **Explore** to **Play** in the header (or open `#play`) for five geography games, each played over 10 rounds at Easy, Medium or Hard:
+
+| Game | How it works |
+|---|---|
+| **Silhouette** | Name the country from its outline. You type the answer (no multiple choice) and get 3 tries. Optional hints (region, size and population, location) cost 25% each. |
+| **Higher or lower** | Is the next country higher or lower on area, population (now or in 2100), GDP, GDP per person or density? One wrong answer ends the run; streaks multiply the points. For area questions the shapes are not drawn to scale until you answer. |
+| **How many fit?** | How many times does one country fit inside another? Both are drawn at true scale; you answer on a logarithmic slider and score by how close you are. |
+| **Pin it** | Drop a pin where the country is. Inside the country is full marks; points fall off with distance from its border. Borders are hidden on Medium and Hard. |
+| **Rank it** | Put five countries in order by a metric. You score for every pair in the right order, ×1.5 for a perfect order. |
+
+The **daily challenge** (`#daily`) is 10 mixed rounds on Medium, seeded by the date so everyone gets the same set; the result can be copied as a shareable emoji grid. Personal bests and daily results are kept in the browser's local storage; nothing is sent anywhere.
+
+**Scoring by fame.** Each country has a fame score from 0 to 1, and obscure countries pay up to 5× more than household names (×1 for the USA or China). The score is built in `tools/build_data.py` from population, GDP, area and how prominently Natural Earth labels the country on world maps, ranked across all countries. With `--pageviews` it also uses a year of English Wikipedia page views, which is the better measure of how well-known a country is. Details of each game's scoring are in the app under *How scoring works*.
+
+After each round, *Compare at true size* opens the country (or countries) in Explore.
+
 ## Project structure
 
 ```
-index.html            the whole app (HTML, CSS, JS and the country dataset)
+index.html            page structure
+css/app.css           styles
+js/app.js             Explore mode: true-size overlay, world picker, panels
+js/play.js            Play mode: games, scoring, daily challenge
+data/countries.json   country figures and metadata (generated, see below)
+tools/build_data.py   builds data/countries.json from the sources (not deployed)
 countries-50m.json    country boundaries (TopoJSON, Natural Earth 1:50m)
 logo.svg              logo / favicon
 favicon-32.png        PNG favicon
@@ -50,13 +73,22 @@ python3 -m http.server 8000
 
 | Data | Source | Notes |
 |---|---|---|
-| Population 2024 | [UN World Population Prospects 2024](https://population.un.org/wpp/), UN DESA Population Division | Estimates for mid-2024 |
-| Population 2100 | [UN World Population Prospects 2024](https://population.un.org/wpp/) | Medium-variant projection, rounded |
-| GDP 2024 | [IMF World Economic Outlook](https://www.imf.org/en/Publications/WEO) and [World Bank GDP (current US$)](https://data.worldbank.org/indicator/NY.GDP.MKTP.CD) | Nominal US$. Figures for countries in conflict or with unofficial exchange rates are rough estimates. Cuba, North Korea and Western Sahara are shown as n/a |
+| Population 2024 and 2100 | [UN World Population Prospects 2024](https://population.un.org/wpp/), UN DESA Population Division, via the official [`wpp2024`](https://github.com/PPgp/wpp2024) R package | 2024 estimate and 2100 medium-variant projection |
+| GDP | [World Bank, GDP (current US$)](https://data.worldbank.org/indicator/NY.GDP.MKTP.CD), via [datasets/gdp](https://github.com/datasets/gdp) | Latest year available since 2019, mostly 2023; the year is shown in the app. Taiwan (not covered by the World Bank) uses the IMF World Economic Outlook figure for 2023. Countries without a recent World Bank figure (e.g. Venezuela, Yemen, North Korea, Eritrea, South Sudan) show n/a |
+| Region, capital, alternative names | [mledoze/countries](https://github.com/mledoze/countries) | Alternative names let Silhouette accept answers like "Ivory Coast" or "Burma" |
+| Label rank, ISO codes | [Natural Earth](https://www.naturalearthdata.com/) 1:50m Admin 0 | Used in the fame score |
 | Country boundaries | [Natural Earth](https://www.naturalearthdata.com/) 1:50m Admin 0, via [world-atlas](https://github.com/topojson/world-atlas) by Mike Bostock | De facto boundaries. Somaliland is merged into Somalia to match UN figures |
 | Area | Computed from the boundaries above | Can differ by a few % from official figures (e.g. India measures 3.16M km² vs. 3.29M km² official, because of disputed territory) |
 
-**Accuracy.** The population and GDP figures were compiled by hand from the sources above and are approximate. Check them against the source tables before relying on them. They live in the `DATA` object near the top of the `<script>` block in `index.html`, one line per country in the form `[population 2024 (M), population 2100 (M), GDP 2024 (US$ bn)]`.
+### Rebuilding the data
+
+```bash
+pip install rdata pandas
+python3 tools/build_data.py              # downloads the sources into tools/.cache/ and writes data/countries.json
+python3 tools/build_data.py --pageviews  # also adds Wikipedia page views to the fame score
+```
+
+Delete `tools/.cache/` to fetch fresh copies of the sources. The output is keyed by the country names in `countries-50m.json`; each entry has `pop` and `pop2100` (millions), `gdp` (US$ billions) with `gdpYear`, `region`, `subregion`, `capital`, `fame` (0–1) and `alt` (alternative names).
 
 ## Credits and licences
 
@@ -65,4 +97,5 @@ python3 -m http.server 8000
 - world-atlas, D3 and topojson-client are released under the ISC licence (copies in `vendor/`).
 - Inter is released under the SIL Open Font License 1.1 (copy in `fonts/OFL.txt`).
 - UN WPP data: © United Nations, DESA, Population Division, licensed under [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/).
-- IMF and World Bank data are used under their respective terms of use.
+- World Bank data is licensed under [CC BY 4.0](https://datacatalog.worldbank.org/public-licenses). IMF data is used under its terms of use.
+- mledoze/countries is released under the ODbL.
