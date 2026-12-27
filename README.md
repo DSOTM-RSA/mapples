@@ -29,7 +29,7 @@ Switch from **Explore** to **Play** in the header (or open `#play`) for five geo
 
 The **daily challenge** (`#daily`) is 10 mixed rounds on Medium, seeded by the date so everyone gets the same set; the result can be copied as a shareable emoji grid. Personal bests and daily results are kept in the browser's local storage; nothing is sent anywhere.
 
-**Scoring by fame.** Each country has a fame score from 0 to 1, and obscure countries pay up to 5× more than household names (×1 for the USA or China). The score is built in `tools/build_data.py` from population, GDP, area and how prominently Natural Earth labels the country on world maps, ranked across all countries. With `--pageviews` it also uses a year of English Wikipedia page views, which is the better measure of how well-known a country is. Details of each game's scoring are in the app under *How scoring works*.
+**Scoring by fame.** Each country has a fame score from 0 to 1, and obscure countries pay up to 5× more than household names (×1 for the USA or China). The score is built in `tools/build_data.py`: 60% from how often each country's English Wikipedia article was read in the last full year (the article is found through the country's Wikidata ID), and the rest from population, GDP, area and how prominently Natural Earth labels the country on world maps, each ranked across all countries. Without `--pageviews` the build falls back to the last four alone. Details of each game's scoring are in the app under *How scoring works*.
 
 After each round, *Compare at true size* opens the country (or countries) in Explore.
 
@@ -47,7 +47,8 @@ logo.svg              logo / favicon
 favicon-32.png        PNG favicon
 apple-touch-icon.png  iOS home-screen icon
 logo-512.png          large logo for social and profile images
-vendor/               D3 7.9.0 and topojson-client 3.1.0 (minified) with their licences
+vendor/               D3 7.9.0 and topojson-client 3.1.0 (minified); licences for them and world-atlas
+.github/workflows/    refresh-data.yml: rebuilds the data with page views on GitHub
 fonts/                Inter variable font (latin, latin-ext) with its licence
 LICENSE               MIT licence for this project's code
 wrangler.jsonc        Cloudflare Workers config (static assets)
@@ -74,9 +75,10 @@ python3 -m http.server 8000
 | Data | Source | Notes |
 |---|---|---|
 | Population 2024 and 2100 | [UN World Population Prospects 2024](https://population.un.org/wpp/), UN DESA Population Division, via the official [`wpp2024`](https://github.com/PPgp/wpp2024) R package | 2024 estimate and 2100 medium-variant projection |
-| GDP | [World Bank, GDP (current US$)](https://data.worldbank.org/indicator/NY.GDP.MKTP.CD), via [datasets/gdp](https://github.com/datasets/gdp) | Latest year available since 2019, mostly 2023; the year is shown in the app. Taiwan (not covered by the World Bank) uses the IMF World Economic Outlook figure for 2023. Countries without a recent World Bank figure (e.g. Venezuela, Yemen, North Korea, Eritrea, South Sudan) show n/a |
-| Region, capital, alternative names | [mledoze/countries](https://github.com/mledoze/countries) | Alternative names let Silhouette accept answers like "Ivory Coast" or "Burma" |
-| Label rank, ISO codes | [Natural Earth](https://www.naturalearthdata.com/) 1:50m Admin 0 | Used in the fame score |
+| GDP | [World Bank, GDP (current US$)](https://data.worldbank.org/indicator/NY.GDP.MKTP.CD), via [datasets/gdp](https://github.com/datasets/gdp) | Latest year available since 2019, mostly 2025; the year is shown in the app. Taiwan (not covered by the World Bank) uses the IMF World Economic Outlook figure for 2023. Countries without a recent World Bank figure (e.g. Venezuela, Yemen, North Korea, Eritrea, South Sudan) show n/a |
+| Region, subregion, alternative names, label rank, ISO codes, Wikidata IDs | [Natural Earth](https://www.naturalearthdata.com/) 1:50m Admin 0 countries | UN regions; alternative names let Silhouette accept answers like "Ivory Coast". Common short forms it lacks (UK, DRC, Burma…) are added in the build script |
+| Capitals | [Natural Earth](https://www.naturalearthdata.com/) 1:50m populated places | Where Natural Earth marks several capitals, the build picks the official one from a short documented list |
+| Fame | [Wikimedia page views](https://wikimedia.org/api/rest_v1/) (English Wikipedia, last full year) and [Wikidata](https://www.wikidata.org/) for the article titles | Combined with population, GDP, area and label rank, see *Scoring by fame* |
 | Country boundaries | [Natural Earth](https://www.naturalearthdata.com/) 1:50m Admin 0, via [world-atlas](https://github.com/topojson/world-atlas) by Mike Bostock | De facto boundaries. Somaliland is merged into Somalia to match UN figures |
 | Area | Computed from the boundaries above | Can differ by a few % from official figures (e.g. India measures 3.16M km² vs. 3.29M km² official, because of disputed territory) |
 
@@ -85,17 +87,20 @@ python3 -m http.server 8000
 ```bash
 pip install rdata pandas
 python3 tools/build_data.py              # downloads the sources into tools/.cache/ and writes data/countries.json
-python3 tools/build_data.py --pageviews  # also adds Wikipedia page views to the fame score
+python3 tools/build_data.py --pageviews  # adds Wikipedia page views (needs wikidata.org and wikimedia.org)
 ```
+
+The **Refresh data** GitHub Action (`.github/workflows/refresh-data.yml`) runs the `--pageviews` build on GitHub's servers and commits `data/countries.json` to the branch. It runs when `tools/build_data.py` changes on a branch, or by hand from the Actions tab; it never runs on `main`, so new data always arrives through a pull request. The build stops without writing anything if page views fail for more than 5% of countries.
 
 Delete `tools/.cache/` to fetch fresh copies of the sources. The output is keyed by the country names in `countries-50m.json`; each entry has `pop` and `pop2100` (millions), `gdp` (US$ billions) with `gdpYear`, `region`, `subregion`, `capital`, `fame` (0–1) and `alt` (alternative names).
 
 ## Credits and licences
 
-- The app code is released under the [MIT licence](LICENSE).
+- The app code (`index.html`, `css/`, `js/`, `tools/`) is released under the [MIT licence](LICENSE). Data and third-party files keep their own licences, listed below.
+- `data/countries.json` is compiled from the sources in *Data sources* and is not covered by the MIT licence. Reuse it under those sources' terms: credit UN DESA (World Population Prospects 2024) and the World Bank, whose data is CC BY.
 - Natural Earth data is in the public domain.
 - world-atlas, D3 and topojson-client are released under the ISC licence (copies in `vendor/`).
+- Wikidata and Wikimedia page-view data are CC0.
 - Inter is released under the SIL Open Font License 1.1 (copy in `fonts/OFL.txt`).
 - UN WPP data: © United Nations, DESA, Population Division, licensed under [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/).
 - World Bank data is licensed under [CC BY 4.0](https://datacatalog.worldbank.org/public-licenses). IMF data is used under its terms of use.
-- mledoze/countries is released under the ODbL.
