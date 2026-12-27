@@ -283,11 +283,9 @@ let SEARCH = null;
 const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
 function searchIndex(){
   if (SEARCH) return SEARCH;
-  // common short names the source lists leave out (two-letter codes are dropped there to avoid noise)
-  const EXTRA = { "United Kingdom": ["UK", "Britain", "Great Britain"], "United States of America": ["US", "America"],
-                  "Dem. Rep. Congo": ["Congo Kinshasa"], "Congo": ["Congo Brazzaville"], "Netherlands": ["Holland"] };
+  // alternative names (incl. common short forms like UK, DRC, Burma) come from data/countries.json
   SEARCH = [...FEAT.values()].map(f => ({ f, label: f.label,
-    terms: [...new Set([f.label, f.name, ...(f.info.alt || []), ...(EXTRA[f.name] || [])].map(norm))].filter(Boolean) }));
+    terms: [...new Set([f.label, f.name, ...(f.info.alt || [])].map(norm))].filter(Boolean) }));
   return SEARCH;
 }
 function searchCountries(q){
