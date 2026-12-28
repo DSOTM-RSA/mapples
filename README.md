@@ -40,5 +40,4 @@ Mapples is a static web page built with [D3](https://d3js.org/) and [topojson-cl
 
 - **Population:** [UN World Population Prospects 2024](https://population.un.org/wpp/), © United Nations, DESA, Population Division, [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/)
 - **GDP:** [World Bank](https://data.worldbank.org/indicator/NY.GDP.MKTP.CD), [CC BY 4.0](https://datacatalog.worldbank.org/public-licenses), and the [IMF World Economic Outlook](https://www.imf.org/en/Publications/WEO)
-- **Borders:** [Natural Earth](https://www.naturalearthdata.com/) (public domain), via [world-atlas](https://github.com/topojson/world-atlas) (ISC)
-- **Country names and regions:** [mledoze/countries](https://github.com/mledoze/countries) (ODbL)
+- **Borders, country names, regions and capitals:** [Natural Earth](https://www.naturalearthdata.com/) (public domain); borders via [world-atlas](https://github.com/topojson/world-atlas) (ISC)

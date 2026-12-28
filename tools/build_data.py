@@ -273,7 +273,7 @@ def main():
             "meta": "Natural Earth 1:50m admin-0 countries and populated places, public domain",
             **({"fame": "Wikidata (CC0) and Wikimedia page views (CC0)"} if pv_note else {}),
         },
-        "licence": "Compiled from the sources above; see README 'Data sources'. Attribution required for UN and World Bank data (CC BY).",
+        "licence": "Compiled from the sources above; see README 'Credits'. Attribution required for UN and World Bank data (CC BY).",
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
