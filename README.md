@@ -32,12 +32,13 @@ Lesser-known countries are worth up to 5× more points than household names. The
 
 ## About the numbers
 
-Population figures come from the UN, GDP from the World Bank (IMF for Taiwan), and borders from Natural Earth. The 2100 populations are the UN's medium projection, not a certainty. GDP is the latest available, mostly from 2023, and shows as n/a where there is no recent figure. Areas are measured from the map's de facto borders, so they can differ by a few percent from official ones.
+Population figures come from the UN, GDP from the World Bank (IMF for Taiwan), and borders from Natural Earth. The 2100 populations are the UN's medium projection, not a certainty. GDP is the latest available, mostly from 2025, and shows as n/a where there is no recent figure. Areas are measured from the map's de facto borders, so they can differ by a few percent from official ones.
 
 ## Credits
 
-Mapples is a static web page built with [D3](https://d3js.org/) and [topojson-client](https://github.com/topojson/topojson-client) (ISC) and the [Inter](https://rsms.me/inter/) font (OFL 1.1). Its own code is under the [MIT licence](LICENSE).
+Mapples is a static web page built with [D3](https://d3js.org/) and [topojson-client](https://github.com/topojson/topojson-client) (ISC) and the [Inter](https://rsms.me/inter/) font (OFL 1.1). Its own code is under the [MIT licence](LICENSE); the data is not, and stays under the terms of its sources. Figures are processed (rounded, merged, ranked) for this site.
 
 - **Population:** [UN World Population Prospects 2024](https://population.un.org/wpp/), © United Nations, DESA, Population Division, [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/)
 - **GDP:** [World Bank](https://data.worldbank.org/indicator/NY.GDP.MKTP.CD), [CC BY 4.0](https://datacatalog.worldbank.org/public-licenses), and the [IMF World Economic Outlook](https://www.imf.org/en/Publications/WEO)
 - **Borders, country names, regions and capitals:** [Natural Earth](https://www.naturalearthdata.com/) (public domain); borders via [world-atlas](https://github.com/topojson/world-atlas) (ISC)
+- **Fame score:** also uses [Wikimedia page views](https://wikimedia.org/api/rest_v1/) and [Wikidata](https://www.wikidata.org/) (CC0)
