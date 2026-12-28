@@ -12,7 +12,8 @@ const DISPLAY = {"United States of America":"United States","Dem. Rep. Congo":"D
 const PRESETS = [
   ["India vs Nigeria, Pakistan, S. Africa",["India","Nigeria","Pakistan","South Africa"]],
   ["USA vs Europe's big 4",["United States of America","Germany","France","United Kingdom","Italy"]],
-  ["Africa's giants",["Dem. Rep. Congo","Nigeria","Ethiopia","Egypt","Tanzania"]],
+  ["Africa's most populous",["Dem. Rep. Congo","Nigeria","Ethiopia","Egypt","Tanzania"]],
+  ["Africa's largest",["Dem. Rep. Congo","Algeria","Sudan","Libya","Chad"]],
   ["China vs India",["China","India"]],
   ["Germany vs Japan vs Brazil",["Brazil","Germany","Japan"]]
 ];
